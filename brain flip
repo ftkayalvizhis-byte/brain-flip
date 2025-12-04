@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Instant Flashcard Maker</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b3a5b; --muted:#9aa7b2; --accent:#38bdf8; --glass: rgba(255,255,255,0.04);
+      --glass-2: rgba(255,255,255,0.02); --round:12px;
+    }
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#021124 0%, #062033 100%);color:#e6f0f7;}
+    .container{max-width:980px;margin:28px auto;padding:20px;}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .top{display:flex;gap:8px;align-items:center;}
+    input[type="text"]{padding:10px 12px;border-radius:10px;border:1px solid var(--glass-2);background:transparent;color:inherit;min-width:220px;}
+    button{background:var(--accent);color:#042029;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px solid var(--glass);color:var(--muted);font-weight:600}
+    .layout{display:grid;grid-template-columns:360px 1fr;gap:18px}
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .left .sets{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .set-item{padding:10px;border-radius:10px;background:var(--glass);display:flex;justify-content:space-between;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+    .card-editor{display:flex;flex-direction:column;gap:10px}
+    textarea{width:100%;min-height:56px;padding:10px;border-radius:8px;border:1px solid var(--glass-2);background:transparent;color:inherit;resize:vertical}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .card-preview{height:260px;display:flex;align-items:center;justify-content:center}
+    .flashcard{
+      width:100%;max-width:520px;height:220px;border-radius:14px;background:linear-gradient(180deg,#ffffff06,#00000006);backdrop-filter: blur(6px);
+      display:flex;flex-direction:column;justify-content:center;align-items:center;padding:18px;box-shadow:0 8px 24px rgba(2,6,23,0.6);
+      cursor:pointer; user-select:none; text-align:center;
+    }
+    .front{font-size:20px;font-weight:700}
+    .back{font-size:16px;margin-top:8px;color:var(--muted)}
+    .card-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:320px;overflow:auto;padding-right:6px}
+    .card-row{display:flex;gap:8px;align-items:center;padding:8px;border-radius:8px;background:var(--glass-2)}
+    .card-row input{flex:1;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    .mode-tabs{display:flex;gap:8px}
+    .tag{background:var(--glass);padding:6px 8px;border-radius:999px;font-size:12px;color:var(--muted)}
+    .quiz-options{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .option{padding:10px;border-radius:8px;background:var(--glass-2);cursor:pointer}
+    .correct{outline:3px solid rgba(56,189,248,0.25)}
+    .hidden{display:none}
+    .actions{display:flex;gap:6px;align-items:center}
+    @media (max-width:900px){.layout{grid-template-columns:1fr;}.card-preview{order:2}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Instant Flashcard Maker</h1>
+        <div class="small">Type a topic and get flashcards instantly — edit, save, study, or quiz.</div>
+      </div>
+      <div style="margin-left:auto" class="top">
+        <input id="topicInput" type="text" placeholder="Type topic (e.g. Photosynthesis, Cell, Algebra)" />
+        <button id="loadBtn">Load / Create</button>
+        <button id="newBtn" class="ghost">New Blank Set</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="panel left">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="tag">Saved Sets</div>
+            <div class="small" id="setsCount">0</div>
+          </div>
+          <div class="actions">
+            <button id="exportBtn" class="ghost">Export</button>
+            <button id="importBtn" class="ghost">Import</button>
+          </div>
+        </div>
+
+        <div class="sets" id="savedSets"></div>
+
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+        <div class="small">Quick actions</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="studyModeBtn">Study Mode</button>
+          <button id="quizModeBtn" class="ghost">Quiz Mode</button>
+          <button id="clearBtn" class="ghost">Clear All</button>
+        </div>
+
+        <div style="margin-top:12px" class="small">Tips: Click the flashcard to flip. Save sets to keep them on this device.</div>
+
+      </div>
+
+      <div class="panel right">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="display:flex;flex-direction:column">
+            <div class="small">Current Set:</div>
+            <div id="currentSetName" style="font-weight:700">— none —</div>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="saveBtn" class="ghost">Save Set</button>
+            <button id="addCardBtn">Add Card</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" id="editorArea">
+          <div class="card-editor">
+            <div class="card-preview">
+              <div id="flashcard" class="flashcard hidden" tabindex="0">
+                <div id="cardTextFront" class="front"></div>
+                <div id="cardTextBack" class="back hidden"></div>
+              </div>
+            </div>
+
+            <div class="card-list" id="cardList"></div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+              <div class="small">You can edit questions and answers directly above. Changes save automatically in the set on this page.</div>
+              <div style="display:flex;gap:8px">
+                <button id="prevBtn" class="ghost">Prev</button>
+                <button id="nextBtn" class="ghost">Next</button>
+              </div>
+            </div>
+
+            <div id="quizArea" class="hidden">
+              <div class="small">Quiz Mode</div>
+              <div id="quizQuestion" style="margin-top:8px;font-weight:700"></div>
+              <div id="quizOptions" class="quiz-options"></div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <footer>
+      Made for study — opens locally. Data saved only on your device (localStorage).
+    </footer>
+  </div>
+
+  <input id="hiddenFile" type="file" accept="application/json" class="hidden"/>
+
+  <script>
+    // --- Built-in sample data (few examples) ---
+    const builtin = {
+      "photosynthesis": [
+        {q:"What is photosynthesis?", a:"The process by which green plants convert sunlight, CO₂ and water into glucose and oxygen."},
+        {q:"Where does photosynthesis occur?", a:"In the chloroplasts of plant cells."},
+        {q:"Which pigment is essential for photosynthesis?", a:"Chlorophyll."},
+        {q:"What are the raw materials of photosynthesis?", a:"Carbon dioxide and water (and sunlight)."},
+        {q:"What gas is produced as a byproduct?", a:"Oxygen."}
+      ],
+      "cell": [
+        {q:"What is a cell?", a:"The basic structural and functional unit of living organisms."},
+        {q:"What surrounds the cell?", a:"Cell membrane."},
+        {q:"What is the control center of a cell?", a:"The nucleus."},
+        {q:"What is cytoplasm?", a:"The jelly-like fluid inside a cell where organelles are suspended."},
+        {q:"Name one organelle.", a:"Mitochondrion (powerhouse of the cell)."}
+      ],
+      "force": [
+        {q:"What is force?", a:"A push or pull that can change the motion of an object."},
+        {q:"SI unit of force?", a:"Newton (N)."},
+        {q:"What instrument measures force?", a:"Spring balance."},
+        {q:"What effect does friction have?", a:"It opposes motion."},
+        {q:"What is gravity?", a:"A force that attracts objects toward each other."}
+      ]
+    };
+
+    // --- App state ---
+    let state = {
+      name: null,
+      cards: [], // array of {q,a}
+      currentIndex: 0,
+      mode: "study" // or "quiz"
+    };
+
+    // --- DOM refs ---
+    const topicInput = document.getElementById('topicInput');
+    const loadBtn = document.getElementById('loadBtn');
+    const newBtn = document.getElementById('newBtn');
+    const savedSetsEl = document.getElementById('savedSets');
+    const setsCount = document.getElementById('setsCount');
+    const currentSetName = document.getElementById('currentSetName');
+    const cardList = document.getElementById('cardList');
+    const flashcardEl = document.getElementById('flashcard');
+    const cardTextFront = document.getElementById('cardTextFront');
+    const cardTextBack = document.getElementById('cardTextBack');
+    const addCardBtn = document.getElementById('addCardBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const studyModeBtn = document.getElementById('studyModeBtn');
+    const quizModeBtn = document.getElementById('quizModeBtn');
+    const quizArea = document.getElementById('quizArea');
+    const quizQuestion = document.getElementById('quizQuestion');
+    const quizOptions = document.getElementById('quizOptions');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const hiddenFile = document.getElementById('hiddenFile');
+    const clearBtn = document.getElementById('clearBtn');
+
+    // --- Local storage helpers ---
+    function getSavedSets(){
+      try{
+        const raw = localStorage.getItem('flashcard_sets_v1');
+        return raw ? JSON.parse(raw) : {};
+      }catch(e){ return {}; }
+    }
+    function saveAllSets(obj){ localStorage.setItem('flashcard_sets_v1', JSON.stringify(obj)); }
+    function saveSet(name, cards){
+      const all = getSavedSets();
+      all[name] = {name, cards, updated: Date.now()};
+      saveAllSets(all);
+      renderSavedSets();
+    }
+    function deleteSet(name){
+      const all = getSavedSets();
+      delete all[name];
+      saveAllSets(all);
+      renderSavedSets();
+    }
+
+    // --- Render saved sets list ---
+    function renderSavedSets(){
+      const all = getSavedSets();
+      savedSetsEl.innerHTML = '';
+      const keys = Object.keys(all).sort((a,b)=> all[b].updated - all[a].updated);
+      setsCount.innerText = keys.length;
+      if(keys.length === 0){
+        savedSetsEl.innerHTML = '<div class="small" style="margin-top:8px;color:var(--muted)">No saved sets yet.</div>';
+        return;
+      }
+      keys.forEach(k=>{
+        const div = document.createElement('div');
+        div.className = 'set-item';
+        div.innerHTML = <div style="font-weight:700">${k}</div><div style="display:flex;gap:6px"><button class="ghost" data-load="${k}">Load</button><button class="ghost" data-del="${k}">Delete</button></div>;
+        savedSetsEl.appendChild(div);
+      });
+      // attach handlers
+      savedSetsEl.querySelectorAll('[data-load]').forEach(btn=>{
+        btn.onclick = ()=> {
+          const name = btn.getAttribute('data-load');
+          const all = getSavedSets();
+          const set = all[name];
+          if(set) loadSet(name, set.cards);
+        }
+      });
+      savedSetsEl.querySelectorAll('[data-del]').forEach(btn=>{
+        btn.onclick = ()=> {
+          const name = btn.getAttribute('data-del');
+          if(confirm(Delete saved set "${name}"? This cannot be undone.)) deleteSet(name);
+        }
+      });
+    }
+
+    // --- Load / Create ---
+    function loadSet(name, cards){
+      state.name = name;
+      state.cards = cards.slice();
+      state.currentIndex = 0;
+      state.mode = "study";
+      currentSetName.innerText = name;
+      renderCardsEditor();
+      showStudyMode();
+    }
+
+    function makeTemplateCards(topic){
+      // 5 generic editable templates — quick and ready
+      return [
+        {q:What is ${topic}?, a:"(Write the definition/short answer)"},
+        {q:Why is ${topic} important?, a:"(Explain briefly)"},
+        {q:Name 2 examples or types of ${topic}., a:"(Examples)"},
+        {q:Main components or features of ${topic}., a:"(List)"},
+        {q:One common misconception about ${topic}., a:"(Explain)"},
+      ];
+    }
+
+    function loadOrCreateTopic(topic){
+      if(!topic) return alert('Type a topic first.');
+      const key = topic.trim();
+      const keyLower = key.toLowerCase();
+      // if built-in exists, use it
+      if(builtin[keyLower]){
+        loadSet(key, builtin[keyLower].map(x=>({q:x.q,a:x.a})));
+        return;
+      }
+      // if saved set exists, load it
+      const saved = getSavedSets();
+      if(saved[key]){
+        loadSet(key, saved[key].cards);
+        return;
+      }
+      // else create template instantly
+      const templates = makeTemplateCards(key);
+      loadSet(key, templates);
+      // auto-show card editor so user can fill answers
+    }
+
+    // --- Render editor list ---
+    function renderCardsEditor(){
+      cardList.innerHTML = '';
+      state.cards.forEach((card, idx)=>{
+        const row = document.createElement('div');
+        row.className = 'card-row';
+        row.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:6px;width:100%">
+            <input data-qa="q" value="${escapeHtml(card.q)}"/>
+            <input data-qa="a" value="${escapeHtml(card.a)}" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button data-edit="${idx}" title="Use as current">Use</button>
+            <button data-del="${idx}" class="ghost">Del</button>
+          </div>
+        `;
+        cardList.appendChild(row);
+
+        // handlers
+        row.querySelector('[data-qa="q"]').addEventListener('input', (e)=>{
+          state.cards[idx].q = e.target.value;
+          if(idx === state.currentIndex) updateFlashcardView();
+        });
+        row.querySelector('[data-qa="a"]').addEventListener('input', (e)=>{
+          state.cards[idx].a = e.target.value;
+          if(idx === state.currentIndex) updateFlashcardView();
+        });
+        row.querySelector('[data-edit]').onclick = ()=> {
+          state.currentIndex = idx;
+          updateFlashcardView();
+        };
+        row.querySelector('[data-del]').onclick = ()=> {
+          if(confirm('Delete this card?')){
+            state.cards.splice(idx,1);
+            if(state.currentIndex >= state.cards.length) state.currentIndex = Math.max(0, state.cards.length-1);
+            renderCardsEditor();
+            updateFlashcardView();
+          }
+        };
+      });
+
+      // if no cards, show message + add one
+      if(state.cards.length === 0){
+        cardList.innerHTML = '<div class="small" style="color:var(--muted)">No cards — add one.</div>';
+      }
+      // update saved name label
+      currentSetName.innerText = state.name || '— none —';
+      updateFlashcardView();
+    }
+
+    function updateFlashcardView(){
+      if(state.cards.length === 0){
+        flashcardEl.classList.add('hidden');
+        return;
+      }
+      flashcardEl.classList.remove('hidden');
+      const c = state.cards[state.currentIndex];
+      cardTextFront.innerText = c.q || '(empty question)';
+      cardTextBack.innerText = c.a || '(empty answer)';
+      // update selection highlight in list
+      const rows = cardList.querySelectorAll('.card-row');
+      rows.forEach((r,idx)=> r.style.outline = idx === state.currentIndex ? '2px solid rgba(56,189,248,0.12)' : 'none');
+    }
+
+    // flip handling
+    let flipped = false;
+    flashcardEl.onclick = ()=>{
+      flipped = !flipped;
+      cardTextBack.classList.toggle('hidden', !flipped);
+      cardTextFront.classList.toggle('hidden', flipped);
+    };
+
+    // navigation
+    prevBtn.onclick = ()=>{
+      if(state.cards.length === 0) return;
+      state.currentIndex = (state.currentIndex - 1 + state.cards.length) % state.cards.length;
+      flipped = false;
+      cardTextBack.classList.add('hidden');
+      cardTextFront.classList.remove('hidden');
+      updateFlashcardView();
+    };
+    nextBtn.onclick = ()=>{
+      if(state.cards.length === 0) return;
+      state.currentIndex = (state.currentIndex + 1) % state.cards.length;
+      flipped = false;
+      cardTextBack.classList.add('hidden');
+      cardTextFront.classList.remove('hidden');
+      updateFlashcardView();
+    };
+
+    // add card
+    addCardBtn.onclick = ()=>{
+      state.cards.push({q:"New question", a:"Answer"});
+      state.currentIndex = state.cards.length - 1;
+      renderCardsEditor();
+    };
+
+    // save set
+    saveBtn.onclick = ()=>{
+      const name = state.name || prompt('Choose a name for this set:', topicInput.value || 'My Set');
+      if(!name) return;
+      saveSet(name, state.cards);
+      state.name = name;
+      currentSetName.innerText = name;
+      alert('Saved set: ' + name);
+    };
+
+    // modes
+    function showStudyMode(){
+      state.mode = "study";
+      quizArea.classList.add('hidden');
+      flashcardEl.classList.remove('hidden');
+      studyModeBtn.classList.remove('ghost');
+      quizModeBtn.classList.add('ghost');
+    }
+    function showQuizMode(){
+      if(state.cards.length < 2){ alert('Need at least 2 cards for quiz mode.'); return; }
+      state.mode = "quiz";
+      flashcardEl.classList.add('hidden');
+      quizArea.classList.remove('hidden');
+      studyModeBtn.classList.add('ghost');
+      quizModeBtn.classList.remove('ghost');
+      startQuizRound();
+    }
+
+    studyModeBtn.onclick = showStudyMode;
+    quizModeBtn.onclick = showQuizMode;
+
+    // quiz helpers
+    function startQuizRound(){
+      // pick a random card as question
+      const idx = Math.floor(Math.random()*state.cards.length);
+      const correct = state.cards[idx];
+      quizQuestion.innerText = correct.q;
+      // make 4 options: correct answer + 3 random others (or repeat if insufficient)
+      const options = [correct.a];
+      const pool = state.cards.map((c,i)=> i===idx ? null : c.a).filter(Boolean);
+      shuffleArray(pool);
+      while(options.length < 4 && pool.length) options.push(pool.shift());
+      while(options.length < 4) options.push('(no option)');
+      shuffleArray(options);
+      quizOptions.innerHTML = '';
+      options.forEach(opt=>{
+        const o = document.createElement('div');
+        o.className = 'option';
+        o.innerText = opt;
+        o.onclick = ()=>{
+          if(opt === correct.a){
+            o.classList.add('correct');
+            setTimeout(()=> startQuizRound(), 800);
+          } else {
+            o.style.opacity = 0.6;
+            // show correct one
+            quizOptions.querySelectorAll('.option').forEach(el=>{
+              if(el.innerText === correct.a) el.classList.add('correct');
+            });
+            setTimeout(()=> startQuizRound(), 1200);
+          }
+        };
+        quizOptions.appendChild(o);
+      });
+    }
+
+    // export / import
+    exportBtn.onclick = ()=>{
+      const name = state.name || 'flashcards_export';
+      const data = {name: name, cards: state.cards, exportedAt: Date.now()};
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = ${name.replace(/\s+/g,'_')}.json; a.click();
+      URL.revokeObjectURL(url);
+    };
+    importBtn.onclick = ()=> hiddenFile.click();
+    hiddenFile.onchange = (e)=>{
+      const f = e.target.files[0];
+      if(!f) return;
+      const reader = new FileReader();
+      reader.onload = (ev)=>{
+        try{
+          const parsed = JSON.parse(ev.target.result);
+          if(parsed && parsed.cards){
+            const name = parsed.name || prompt('Name for imported set?') || ('Imported_' + Date.now());
+            loadSet(name, parsed.cards);
+            saveSet(name, parsed.cards);
+            alert('Imported and saved as: ' + name);
+          } else alert('Invalid file.');
+        }catch(err){ alert('Invalid JSON file.'); }
+      };
+      reader.readAsText(f);
+      e.target.value = '';
+    };
+
+    // clear all saved sets
+    clearBtn.onclick = ()=>{
+      if(confirm('Clear ALL saved sets from this browser?')){ localStorage.removeItem('flashcard_sets_v1'); renderSavedSets(); alert('All saved sets cleared.'); }
+    };
+
+    // load button
+    loadBtn.onclick = ()=> loadOrCreateTopic(topicInput.value.trim());
+    newBtn.onclick = ()=> {
+      const name = prompt('Name for your new blank set?','My New Set');
+      if(!name) return;
+      loadSet(name, [{q:"New question", a:"Answer"}]);
+    };
+
+    // utilities
+    function shuffleArray(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'); }
+
+    // initial render
+    renderSavedSets();
+
+    // keyboard shortcuts: left/right to navigate, space to flip
+    document.addEventListener('keydown', (e)=>{
+      if(e.key === 'ArrowLeft') prevBtn.click();
+      if(e.key === 'ArrowRight') nextBtn.click();
+      if(e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); flashcardEl.click(); }
+    });
+  </script>
+</body>
+</html>
